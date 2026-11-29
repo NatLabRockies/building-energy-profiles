@@ -18,6 +18,7 @@ from .composite import (
     pull_composite_time_series,
     pull_sized_time_series,
     resolve_fraction_weights,
+    temporary_metadata_cache,
 )
 from .composite_metadata import (
     ComponentMetadataSummary,
@@ -110,5 +111,6 @@ __all__ = [
     "site_eui_kbtu_per_ft2",
     "stack_upgrade_states",
     "summarize_composite_metadata",
+    "temporary_metadata_cache",
     "to_period_start",
 ]
