@@ -8,11 +8,12 @@ import { CompositeStateService } from '../../services/composite-state.service';
 import { ComponentSummary, MetadataSummaryResponse } from '../../models/api.models';
 import { CHART_COLORS } from '../../models/chart-colors';
 import { ChartComponent } from '../chart/chart.component';
+import { ModelViewerComponent } from '../model-viewer/model-viewer.component';
 
 @Component({
   selector: 'app-dashboard',
   standalone: true,
-  imports: [CommonModule, RouterLink, ChartComponent],
+  imports: [CommonModule, RouterLink, ChartComponent, ModelViewerComponent],
   templateUrl: './dashboard.component.html',
   styleUrl: './dashboard.component.scss',
 })
@@ -20,6 +21,14 @@ export class DashboardComponent implements OnInit {
   summary = signal<MetadataSummaryResponse | null>(null);
   loading = signal(false);
   errorMessage = signal<string | null>(null);
+
+  /** The pinned building currently open in the 3D viewer, if any. */
+  readonly viewing = signal<{ key: string; title: string; url: string } | null>(null);
+  /** `viewing()` as a 0/1-item list, so the template's `@for ... track key` builds a fresh viewer per building. */
+  readonly viewers = computed(() => {
+    const v = this.viewing();
+    return v ? [v] : [];
+  });
 
   byFuelChartData?: ChartConfiguration<'pie'>['data'];
   byEndUseChartData?: ChartConfiguration<'bar'>['data'];
@@ -108,6 +117,24 @@ export class DashboardComponent implements OnInit {
       return null;
     }
     return this.api.getModelDownloadUrl(component.product, component.selected_bldg_id, this.compositeState.upgrade());
+  }
+
+  /** Open the 3D viewer on a component's pinned building (no-op if none is pinned yet). */
+  openModelViewer(component: ComponentSummary): void {
+    const bldgId = component.selected_bldg_id;
+    if (bldgId == null) {
+      return;
+    }
+    const upgrade = this.compositeState.upgrade();
+    this.viewing.set({
+      key: `${component.product}:${bldgId}:${upgrade}`,
+      title: `${component.label ?? component.building_type} -- ${component.product} bldg_id ${bldgId}`,
+      url: this.api.getModelGltfUrl(component.product, bldgId, upgrade),
+    });
+  }
+
+  closeModelViewer(): void {
+    this.viewing.set(null);
   }
 
   continueToTimeseries(): void {

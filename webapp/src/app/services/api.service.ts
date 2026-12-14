@@ -95,4 +95,12 @@ export class ApiService {
     const params = new HttpParams().set('product', product).set('bldg_id', bldgId).set('upgrade', upgrade);
     return `${this.baseUrl}/composite/model-download?${params.toString()}`;
   }
+
+  /** URL for one building's energy model as glTF (JSON), for the 3D model viewer. The first request for a
+   * building/upgrade can take a few seconds while the API downloads the model and translates it with
+   * OpenStudio; it's cached after that. */
+  getModelGltfUrl(product: Product, bldgId: number, upgrade: string): string {
+    const params = new HttpParams().set('product', product).set('bldg_id', bldgId).set('upgrade', upgrade);
+    return `${this.baseUrl}/composite/model-gltf?${params.toString()}`;
+  }
 }

@@ -45,6 +45,7 @@ class TestAppRoutes:
             "/api/measures/compare",
             "/api/export/mos",
             "/api/composite/model-download",
+            "/api/composite/model-gltf",
         }.issubset(paths)
 
     @pytest.mark.unit
