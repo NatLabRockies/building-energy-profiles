@@ -346,6 +346,30 @@ class TestComStockProcessor:
         expected_url_upgrade_10 = sample_processor.base_url + "building_energy_models/upgrade=10/bldg0000001-up10.osm.gz"
         assert sample_processor.model_file_url(1, "10") == expected_url_upgrade_10
 
+    @pytest.mark.unit
+    def test_download_file_writes_atomically(self, sample_processor, tmp_path, monkeypatch):
+        """A completed download lands whole; a failed one leaves nothing behind."""
+
+        class Response:
+            status_code = 200
+            content = b"model bytes"
+
+        monkeypatch.setattr("building_energy_profiles._base.requests.get", lambda *_, **__: Response())
+        target = tmp_path / "bldg0000001-up00.osm.gz"
+
+        sample_processor.download_file("https://example.invalid/model", target)
+        assert target.read_bytes() == b"model bytes"
+        assert [p.name for p in tmp_path.iterdir()] == [target.name]
+
+        # Regression: download_file wrote straight to the target, so a write that failed partway left an
+        # empty or partial file -- which concurrent readers could open, and which every later exists()
+        # check then reused instead of downloading again.
+        target.unlink()
+        Response.content = "text, not bytes"  # writing str to a binary file raises TypeError mid-download
+        with pytest.raises(TypeError):
+            sample_processor.download_file("https://example.invalid/model", target)
+        assert list(tmp_path.iterdir()) == []
+
     @pytest.mark.integration
     def test_download_building_model_single(self, sample_processor):
         """Test downloading a single building's energy model file."""

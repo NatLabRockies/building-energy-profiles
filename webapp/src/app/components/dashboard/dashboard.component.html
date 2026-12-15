@@ -81,7 +81,11 @@
       <a routerLink="/select-buildings">Select Buildings</a> page, if any. "Model" downloads that pinned
       building's energy model file directly from the public OEDI data lake -- a gzipped OpenStudio
       ".osm.gz" model for ComStock, or a ".zip" archive for ResStock -- and is only available once a
-      building is pinned for that component.
+      building is pinned for that component. "View 3D" opens an interactive view of that same model below the
+      table (ResStock models are drawn as their surfaces are placed in the model, which isn't a closed house
+      shape). It's for seeing a model's shape, not for measuring it: windows that fill their wall to within
+      about a millimetre (common in ResStock models) are drawn a few millimetres smaller so the wall's opening
+      can be cut. Use the downloaded model for exact window area.
       @if (hasUnitMultipliers()) {
         Because this composite mixes ComStock (whole-building) and/or sqft-targeted components, "Units
         represented" shows how many of each component's representative building/dwelling unit its floor-area
@@ -131,6 +135,10 @@
                   [title]="c.product === 'resstock' ? 'Download the .zip building energy model archive' : 'Download the .osm.gz building energy model'">
                   Download model
                 </a>
+                <button type="button" class="model-view-button" (click)="openModelViewer(c)"
+                  [attr.aria-label]="'View building ' + c.selected_bldg_id + ' in 3D'">
+                  View 3D
+                </button>
               } @else {
                 &mdash;
               }
@@ -139,6 +147,16 @@
         }
       </tbody>
     </table>
+
+    @for (v of viewers(); track v.key) {
+      <section class="model-viewer-panel" aria-label="3D building model">
+        <div class="model-viewer-header">
+          <h3>{{ v.title }}</h3>
+          <button type="button" (click)="closeModelViewer()">Close</button>
+        </div>
+        <app-model-viewer [src]="v.url" />
+      </section>
+    }
 
     <div class="row-actions">
       <button type="button" class="primary" (click)="continueToTimeseries()">Continue to time series &rarr;</button>

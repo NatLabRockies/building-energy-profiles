@@ -33,7 +33,7 @@ test-integration: ## Run the Python integration tests (downloads small datasets)
 	uv run pytest tests/ -v -m "integration"
 
 test-angular: ## Run the Angular test suite once (headless).
-	cd webapp && pnpm test --watch=false --browsers=ChromeHeadless
+	cd webapp && pnpm test --watch=false --browsers=ChromeHeadlessWebGL
 
 lint: lint-python ## Run all lint/format checks (mirrors CI's pre-commit step).
 

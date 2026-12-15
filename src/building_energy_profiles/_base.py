@@ -16,6 +16,8 @@ materializing every row into pandas before filtering.
 """
 
 import json
+import os
+import uuid
 from abc import ABC, abstractmethod
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
@@ -140,8 +142,15 @@ class BuildStockProcessor(ABC):
     def download_file(self, url: str, save_path: Path) -> None:
         response = requests.get(url, timeout=300)
         if response.status_code == 200:
-            with open(save_path, "wb") as file:
-                file.write(response.content)
+            # Write beside the target and rename into place, so a concurrent reader (or the exists() check
+            # that skips re-downloading) never sees a partial or empty file, even if this write fails.
+            part = Path(save_path).with_name(f".{Path(save_path).name}.{uuid.uuid4().hex}.part")
+            try:
+                with open(part, "wb") as file:
+                    file.write(response.content)
+                os.replace(part, save_path)
+            finally:
+                part.unlink(missing_ok=True)
             # TODO: need to create valid logger so that we don't always show these messages
             # tqdm.write(f"File downloaded successfully: {save_path}")
         else:

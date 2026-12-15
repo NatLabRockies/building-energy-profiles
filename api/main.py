@@ -13,9 +13,9 @@ from __future__ import annotations
 
 from fastapi import FastAPI, Query
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse, PlainTextResponse, RedirectResponse
+from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, RedirectResponse
 
-from api import services
+from api import model_viewer, services
 from api.config import Settings
 from api.schemas import (
     AvailableCountiesResponse,
@@ -162,6 +162,19 @@ def get_model_download(
     (see `building_energy_profiles.BuildStockProcessor.model_file_url()`)."""
     url = services.get_model_download_url(product, bldg_id, upgrade, settings)
     return RedirectResponse(url)
+
+
+@app.get("/api/composite/model-gltf")
+def get_model_gltf(
+    product: str = Query(..., pattern="^(comstock|resstock)$"),
+    bldg_id: int = Query(..., gt=0),
+    upgrade: str = Query("0", pattern=r"^\d{1,3}$"),
+) -> FileResponse:
+    """One building's energy model as glTF (JSON) for the webapp's 3D viewer. The first request for a
+    building/upgrade downloads its model from OEDI and translates it with OpenStudio; the result is cached
+    under the API cache dir (see `api.model_viewer`)."""
+    path = model_viewer.get_model_gltf(product, bldg_id, upgrade, settings)
+    return FileResponse(path, media_type="model/gltf+json")
 
 
 @app.post("/api/measures/compare", response_model=MeasuresCompareResponse)
