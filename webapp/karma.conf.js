@@ -37,7 +37,12 @@ module.exports = function (config) {
       // WebGL context on machines and CI runners without a GPU.
       ChromeHeadlessWebGL: {
         base: 'ChromeHeadless',
-        flags: ['--enable-unsafe-swiftshader', '--use-angle=swiftshader'],
+        flags: [
+          '--enable-unsafe-swiftshader',
+          '--use-angle=swiftshader',
+          // GitHub's Ubuntu 24.04 runners block the unprivileged user namespaces Chrome's sandbox needs.
+          ...(process.env['CI'] ? ['--no-sandbox'] : []),
+        ],
       },
     },
     restartOnFileChange: true
