@@ -102,10 +102,21 @@ class TestModelGltfEndpoint:
         assert len(response.json()["meshes"]) == EXAMPLE_MESHES
 
     @pytest.mark.unit
-    def test_window_filling_its_wall_does_not_crash_the_api(self, client: TestClient, tmp_path: Path) -> None:
+    def test_window_filling_its_wall_is_drawn(self, client: TestClient, tmp_path: Path) -> None:
         # Regression: ResStock bldg 1's window walls segfaulted OpenStudio's translator, killing the API
-        # process. The wall is now drawn without its window.
+        # process; then the windows were dropped. The window is now shrunk a few mm and drawn in its wall.
         _seed_resstock(tmp_path, {"in.osm": _window_filling_wall_osm()})
+
+        response = client.get("/api/composite/model-gltf", params={"product": "resstock", "bldg_id": 1, "upgrade": "0"})
+
+        assert response.status_code == 200, response.text
+        assert sorted(m["name"] for m in response.json()["materials"]) == ["Wall", "Window"]
+
+    @pytest.mark.unit
+    def test_window_too_big_for_its_wall_is_dropped(self, client: TestClient, tmp_path: Path) -> None:
+        # Validates: a window that a 2 cm inset can't fit (here 5 cm past every wall edge) is left out
+        # rather than crashing the translator.
+        _seed_resstock(tmp_path, {"in.osm": _window_filling_wall_osm(inset=-0.05)})
 
         response = client.get("/api/composite/model-gltf", params={"product": "resstock", "bldg_id": 1, "upgrade": "0"})
 

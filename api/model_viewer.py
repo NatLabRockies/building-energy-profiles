@@ -47,11 +47,28 @@ if not model.is_initialized():
     sys.exit(3)
 model = model.get()
 # ResStock wraps each window in a wall it fills to within about a millimetre. OpenStudio can't cut that hole
-# and then segfaults translating the wall, so those walls are drawn without their windows.
-# shortcut: such windows are not drawn; revisit if OpenStudio's triangulation (or its glTF translator) handles them.
+# and then segfaults translating the wall. Shrink such windows a few millimetres until the hole can be cut
+# (a 2.5 m x 1.2 m window loses under 0.5% of its area at 2 mm); drop them only if that still fails.
+
+
+def inset(sub, d):
+    to_plane = openstudio.Transformation.alignFace(sub.vertices())
+    flat = list(to_plane.inverse() * sub.vertices())
+    shrunk = openstudio.buffer(openstudio.Point3dVector(flat[::-1]), -d, 1e-6)  # boost wants clockwise
+    return shrunk.is_initialized() and sub.setVertices(to_plane * openstudio.Point3dVector(list(shrunk.get())[::-1]))
+
+
 for surface in model.getSurfaces():
-    if surface.subSurfaces() and not surface.triangulation():
-        for sub in surface.subSurfaces():
+    subs = list(surface.subSurfaces())
+    if not subs or surface.triangulation():
+        continue
+    for d in (0.002, 0.005, 0.01, 0.02):
+        for sub in subs:
+            inset(sub, d)
+        if surface.triangulation():
+            break
+    else:
+        for sub in subs:
             sub.remove()
 # OpenStudio writes JSON glTF (with an embedded base64 buffer), which three.js's GLTFLoader reads as-is.
 sys.exit(0 if openstudio.gltf.GltfForwardTranslator().modelToGLTF(model, openstudio.path(sys.argv[1])) else 4)
