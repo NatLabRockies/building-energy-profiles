@@ -49,7 +49,7 @@ if not model.is_initialized():
     sys.exit(3)
 model = model.get()
 # ResStock wraps each window in a wall it fills to within about a millimetre. OpenStudio can't cut that hole
-# and then segfaults translating the wall. Shrink such windows a few millimetres until the hole can be cut
+# and then segfaults translating the wall (WORKAROUND for NatLabRockies/OpenStudio#5736). Shrink such windows a few millimetres until the hole can be cut
 # (a 2.5 m x 1.2 m window loses under 0.5% of its area at 2 mm); drop them only if that still fails.
 
 
