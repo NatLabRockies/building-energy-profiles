@@ -149,6 +149,22 @@ class TestModelGltfEndpoint:
         assert list(archive.parent.glob("*.tmp")) == []
 
     @pytest.mark.unit
+    def test_changed_translator_retranslates_cached_models(
+        self, client: TestClient, tmp_path: Path, example_osm: str, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        # Regression: cached glTFs were keyed only by building/upgrade, so a translator fix (e.g. drawing
+        # ResStock windows) never reached buildings already viewed.
+        params = {"product": "comstock", "bldg_id": 1, "upgrade": "0"}
+        _seed_comstock(tmp_path, example_osm)
+        assert client.get("/api/composite/model-gltf", params=params).status_code == 200
+
+        monkeypatch.setattr(model_viewer, "_TRANSLATE", model_viewer._TRANSLATE.replace("(0.002, 0.005, 0.01, 0.02)", "(0.003,)"))
+        response = client.get("/api/composite/model-gltf", params=params)
+
+        assert response.status_code == 200
+        assert len(list((tmp_path / "comstock" / "building_energy_models").glob("*.gltf"))) == 2
+
+    @pytest.mark.unit
     def test_missing_published_model_is_a_clear_error(self, client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
         # Regression: download_file() only logs a non-200 response, which surfaced as an opaque 500.
         monkeypatch.setattr(ComStockProcessor, "download_file", lambda *_: None)

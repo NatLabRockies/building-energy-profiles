@@ -9,6 +9,8 @@ the same building/upgrade are served straight from disk.
 from __future__ import annotations
 
 import gzip
+import hashlib
+import importlib.metadata
 import os
 import subprocess
 import sys
@@ -99,11 +101,22 @@ def osm_to_gltf(osm_text: str, out_path: Path) -> None:
         tmp.unlink(missing_ok=True)
 
 
+def _translator_tag() -> str:
+    """Short hash of the translation script and the installed OpenStudio version, put in cached glTF file
+    names so a change to either makes every building's glTF be translated again on its next view."""
+    try:
+        os_version = importlib.metadata.version("openstudio")
+    except importlib.metadata.PackageNotFoundError:
+        os_version = "none"
+    return hashlib.sha256(f"{os_version}\n{_TRANSLATE}".encode()).hexdigest()[:10]
+
+
 def get_model_gltf(product: str, bldg_id: int, upgrade: str, settings: Settings) -> Path:
     """Return the cached glTF for one building/upgrade, downloading and translating its model on first use."""
     processor = services._build_processor(settings.cache_dir, product, settings.default_state, "All", "All", upgrade, None, None)
     model_dir = services._cache_dir_for_product(settings.cache_dir, product) / "building_energy_models"
-    gltf_path = model_dir / f"{processor.model_file_name(bldg_id, upgrade)}.gltf"
+    # shortcut: glTFs from older translator tags stay on disk until the cache dir is cleared.
+    gltf_path = model_dir / f"{processor.model_file_name(bldg_id, upgrade)}.{_translator_tag()}.gltf"
     if gltf_path.exists():
         return gltf_path
     try:
