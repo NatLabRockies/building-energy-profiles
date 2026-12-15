@@ -58,6 +58,23 @@ describe('ModelViewerComponent', () => {
     expect(host.querySelectorAll('canvas').length).toBe(0);
   });
 
+  it('can be driven from the keyboard', async () => {
+    // Regression: the canvas wasn't focusable and had no key bindings, so keyboard-only users couldn't
+    // move the view.
+    const fixture = create(triangleGltfDataUri());
+    await settle(fixture.componentInstance);
+    const canvas: HTMLCanvasElement = fixture.nativeElement.querySelector('canvas');
+
+    expect(canvas.tabIndex).toBe(0);
+    expect(canvas.getAttribute('aria-label')).toContain('Arrow keys');
+    for (const key of ['ArrowLeft', '+', '-']) {
+      const event = new KeyboardEvent('keydown', { key, code: key === 'ArrowLeft' ? 'ArrowLeft' : '', cancelable: true });
+      canvas.dispatchEvent(event);
+      expect(event.defaultPrevented).withContext(key).toBeTrue();
+    }
+    fixture.destroy();
+  });
+
   it('shows an error message when the model cannot be loaded', async () => {
     // Validates: a failed request (e.g. no published model) ends in a visible error, not an endless spinner.
     const fixture = create('/__no_such_model__.gltf');
@@ -70,11 +87,17 @@ describe('ModelViewerComponent', () => {
 });
 
 describe('cameraDistance', () => {
-  it('keeps the whole bounding sphere inside the vertical field of view', () => {
-    // Regression: a fixed 3x-radius distance cut tall models off at the bottom with the 35 degree camera.
+  it('keeps the whole bounding sphere inside both fields of view', () => {
+    // Regression: a fixed 3x-radius distance cut tall models off at the bottom with the 35 degree camera,
+    // and fitting only the vertical field of view cropped models sideways in narrow viewers.
     for (const fov of [20, 35, 60]) {
-      const d = cameraDistance(10, fov);
-      expect(d * Math.sin((fov * Math.PI) / 360)).toBeGreaterThan(10);
+      for (const aspect of [0.4, 1, 2.5]) {
+        const d = cameraDistance(10, fov, aspect);
+        const vertical = (fov * Math.PI) / 360;
+        const horizontal = Math.atan(Math.tan(vertical) * aspect);
+        expect(d * Math.sin(vertical)).toBeGreaterThan(10);
+        expect(d * Math.sin(horizontal)).toBeGreaterThan(10);
+      }
     }
   });
 });

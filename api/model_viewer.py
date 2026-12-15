@@ -64,8 +64,10 @@ for surface in model.getSurfaces():
     subs = list(surface.subSurfaces())
     if not subs or surface.triangulation():
         continue
-    for d in (0.002, 0.005, 0.01, 0.02):
-        for sub in subs:
+    originals = [list(sub.vertices()) for sub in subs]
+    for d in (0.002, 0.005, 0.01, 0.02):  # each an absolute inset from the original window
+        for sub, vertices in zip(subs, originals):
+            sub.setVertices(openstudio.Point3dVector(vertices))
             inset(sub, d)
         if surface.triangulation():
             break

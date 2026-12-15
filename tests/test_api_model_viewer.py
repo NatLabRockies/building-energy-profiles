@@ -114,9 +114,10 @@ class TestModelGltfEndpoint:
 
     @pytest.mark.unit
     def test_window_too_big_for_its_wall_is_dropped(self, client: TestClient, tmp_path: Path) -> None:
-        # Validates: a window that a 2 cm inset can't fit (here 5 cm past every wall edge) is left out
-        # rather than crashing the translator.
-        _seed_resstock(tmp_path, {"in.osm": _window_filling_wall_osm(inset=-0.05)})
+        # Validates: a window that a 2 cm inset can't fit (here 3 cm past every wall edge) is left out
+        # rather than crashing the translator. Regression: the insets used to add up (2+5+10+20 = 37 mm),
+        # which kept this window.
+        _seed_resstock(tmp_path, {"in.osm": _window_filling_wall_osm(inset=-0.03)})
 
         response = client.get("/api/composite/model-gltf", params={"product": "resstock", "bldg_id": 1, "upgrade": "0"})
 

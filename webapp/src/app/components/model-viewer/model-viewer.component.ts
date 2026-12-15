@@ -1,8 +1,11 @@
 import { AfterViewInit, Component, ElementRef, OnDestroy, ViewChild, input, signal } from '@angular/core';
-/** How far from a bounding sphere's center a camera with this vertical field of view must sit to show
- * the whole sphere, with a 10% margin. */
-export function cameraDistance(radius: number, verticalFovDeg: number): number {
-  return (radius / Math.sin((verticalFovDeg * Math.PI) / 360)) * 1.1;
+/** How far from a bounding sphere's center a camera must sit to show the whole sphere, with a 10% margin.
+ * Uses the narrower of the vertical and horizontal fields of view (the horizontal one is narrower when the
+ * viewer is taller than it is wide, `aspect` = width / height < 1). */
+export function cameraDistance(radius: number, verticalFovDeg: number, aspect: number): number {
+  const vertical = (verticalFovDeg * Math.PI) / 360;
+  const horizontal = Math.atan(Math.tan(vertical) * aspect);
+  return (radius / Math.sin(Math.min(vertical, horizontal))) * 1.1;
 }
 
 /** Interactive 3D view of one building energy model, served as glTF by `GET /api/composite/model-gltf`.
@@ -23,7 +26,10 @@ export function cameraDistance(radius: number, verticalFovDeg: number): number {
         <p class="viewer-status error">{{ error() }}</p>
       }
     </div>
-    <p class="viewer-hint">Drag to orbit, scroll to zoom, right-drag to pan.</p>
+    <p class="viewer-hint">
+      Drag to orbit, scroll to zoom, right-drag to pan. Keyboard: Tab to the view, then arrow keys pan,
+      Shift+arrow keys orbit, and + / &minus; zoom.
+    </p>
   `,
   styles: [
     `
@@ -44,6 +50,10 @@ export function cameraDistance(radius: number, verticalFovDeg: number): number {
         margin: 0;
         padding: 1rem;
         text-align: center;
+      }
+      .viewer canvas:focus-visible {
+        outline: 2px solid #3b5bdb;
+        outline-offset: -2px;
       }
       .viewer-status.error {
         color: #b3261e;
@@ -123,17 +133,40 @@ export class ModelViewerComponent implements AfterViewInit, OnDestroy {
     const center = box.getCenter(new THREE.Vector3());
     const radius = Math.max(box.getSize(new THREE.Vector3()).length() / 2, 1);
     const camera = new THREE.PerspectiveCamera(35, el.clientWidth / el.clientHeight, radius / 100, radius * 100);
-    camera.position.copy(center).add(new THREE.Vector3(1, 0.8, 1).normalize().multiplyScalar(cameraDistance(radius, camera.fov)));
+    const fit = () => cameraDistance(radius, camera.fov, camera.aspect);
+    camera.position.copy(center).add(new THREE.Vector3(1, 0.8, 1).normalize().multiplyScalar(fit()));
 
-    const controls = new OrbitControls(camera, renderer.domElement);
+    const canvas = renderer.domElement;
+    const controls = new OrbitControls(camera, canvas);
     controls.target.copy(center);
     const render = () => renderer.render(scene, camera);
     controls.addEventListener('change', render);
     controls.update();
 
+    // Keyboard access: OrbitControls pans on arrow keys and orbits on Shift/Ctrl/Meta+arrows once it listens
+    // to a focusable element; + and - zoom. The default orbit step (2*pi/height per press) is under a degree.
+    canvas.tabIndex = 0;
+    canvas.setAttribute('aria-label', '3D building model. Arrow keys pan, Shift+arrow keys orbit, plus and minus zoom.');
+    controls.keyRotateSpeed = 10;
+    controls.listenToKeyEvents(canvas);
+    canvas.addEventListener('keydown', (event) => {
+      if (event.key === '+' || event.key === '=') {
+        controls.dollyOut(1.2); // dollyOut moves the camera closer
+      } else if (event.key === '-' || event.key === '_') {
+        controls.dollyIn(1.2);
+      } else {
+        return;
+      }
+      event.preventDefault();
+      controls.update();
+    });
+
     const resize = new ResizeObserver(() => {
       if (el.clientWidth > 0 && el.clientHeight > 0) {
+        // Keep the user's zoom relative to the fitted distance when the viewer's shape changes.
+        const before = fit();
         camera.aspect = el.clientWidth / el.clientHeight;
+        camera.position.sub(controls.target).multiplyScalar(fit() / before).add(controls.target);
         camera.updateProjectionMatrix();
         renderer.setSize(el.clientWidth, el.clientHeight);
         render();
