@@ -83,7 +83,9 @@
       ".osm.gz" model for ComStock, or a ".zip" archive for ResStock -- and is only available once a
       building is pinned for that component. "View 3D" opens an interactive view of that same model below the
       table (ResStock models are drawn as their surfaces are placed in the model, which isn't a closed house
-      shape).
+      shape). It's for seeing a model's shape, not for measuring it: a window that fills its wall to within
+      about a millimetre (common in ResStock models) is drawn as plain wall, so some windows may be missing.
+      Use the downloaded model for window area.
       @if (hasUnitMultipliers()) {
         Because this composite mixes ComStock (whole-building) and/or sqft-targeted components, "Units
         represented" shows how many of each component's representative building/dwelling unit its floor-area
