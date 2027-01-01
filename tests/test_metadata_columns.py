@@ -45,7 +45,7 @@ def published(tmp_path: Path, mocker: MockerFixture) -> Path:
     mocker.patch.object(
         ComStockProcessor,
         "_metadata_partition_url",
-        side_effect=lambda partition, upgrade: f"https://{ComStockProcessor.BUCKET}.s3.amazonaws.com/{partition.county}.parquet",
+        side_effect=lambda partition, _upgrade: f"https://{ComStockProcessor.BUCKET}.s3.amazonaws.com/{partition.county}.parquet",
     )
     mocker.patch.object(ComStockProcessor, "_s3_path_from_url", side_effect=lambda url: str(source_dir / url.rsplit("/", 1)[-1]))
     mocker.patch.object(_base, "_s3_filesystem", return_value=pafs.LocalFileSystem())
