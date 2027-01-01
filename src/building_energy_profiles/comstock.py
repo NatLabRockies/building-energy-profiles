@@ -47,6 +47,8 @@ class ComStockProcessor(BuildStockProcessor):
     measure_upgrade_packages = COMSTOCK_MEASURE_UPGRADE_PACKAGES
     # ComStock publishes gzipped OpenStudio models, e.g. "bldg0000001-up00.osm.gz".
     model_file_extension = ".osm.gz"
+    # Columns read by _filter_metadata()
+    filter_columns = ("in.county_name", "in.comstock_building_type")
 
     def __init__(
         self,

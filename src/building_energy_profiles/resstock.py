@@ -74,6 +74,8 @@ class ResStockProcessor(BuildStockProcessor):
     # ResStock publishes zip archives (bundling the OSM with its supporting files), e.g.
     # "bldg0000001-up00.zip".
     model_file_extension = ".zip"
+    # Columns read by _filter_metadata()
+    filter_columns = ("in.county_name", "in.geometry_building_type_recs")
 
     def __init__(
         self,

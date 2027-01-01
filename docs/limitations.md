@@ -83,6 +83,8 @@ Filters are applied after published parquet partitions are downloaded:
   of small state/county files and can be slow.
 - With ComStock, a county filter is ignored when `state="All"` because a county name alone is not nationally
   unique.
+- Passing `columns` to `process_metadata()` reduces how much of each partition is downloaded and loaded, but not
+  the number of partition files.
 
 Start with one state and a baseline upgrade. Avoid calling `process_metadata_for_upgrades()` without an explicit
 upgrade list until the expected download size is understood.

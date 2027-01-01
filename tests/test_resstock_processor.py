@@ -185,7 +185,7 @@ class TestResStockProcessor:
 
         mocker.patch.object(ResStockProcessor, "list_upgrades", return_value={"0": "Baseline", "1": "Some Package"})
 
-        def fake_download_for_upgrade(save_dir, upgrade):
+        def fake_download_for_upgrade(save_dir, upgrade, columns=None):
             return pd.DataFrame({"bldg_id": [1], "upgrade": [int(upgrade)], "in.upgrade_name": [f"pkg-{upgrade}"]})
 
         mock_download = mocker.patch.object(ResStockProcessor, "_download_metadata_for_upgrade", side_effect=fake_download_for_upgrade)
