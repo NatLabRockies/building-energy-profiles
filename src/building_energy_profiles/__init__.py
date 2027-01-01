@@ -48,6 +48,12 @@ from .energy_star_crosswalk import (
 )
 from .location import list_available_counties, list_available_states
 from .matching import find_nearest_buildings, site_eui_kbtu_per_ft2, stack_upgrade_states
+from .mos_export import (
+    MosExportError,
+    build_thermal_load_mos,
+    resolve_thermal_load_columns,
+    write_thermal_load_mos,
+)
 from .portfolio import (
     CombinedMetric,
     ComponentEstimate,
@@ -83,10 +89,12 @@ __all__ = [
     "MeasureSavings",
     "MetadataPartition",
     "MetricStats",
+    "MosExportError",
     "PortfolioComponent",
     "PortfolioEnergyEstimate",
     "ResStockProcessor",
     "ResultVariable",
+    "build_thermal_load_mos",
     "combine_composite_time_series",
     "compare_composite_measures",
     "data_dictionary",
@@ -106,6 +114,7 @@ __all__ = [
     "refine_building_type_for_sqft",
     "resample_time_series",
     "resolve_fraction_weights",
+    "resolve_thermal_load_columns",
     "result_variables_from_columns",
     "select_building_condition_sample",
     "site_eui_kbtu_per_ft2",
@@ -113,4 +122,5 @@ __all__ = [
     "summarize_composite_metadata",
     "temporary_metadata_cache",
     "to_period_start",
+    "write_thermal_load_mos",
 ]

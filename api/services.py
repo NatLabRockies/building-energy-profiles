@@ -16,7 +16,6 @@ from typing import Any
 import pandas as pd
 
 from api.config import Settings
-from api.mos_export import MosExportError, build_thermal_load_mos
 from api.schemas import (
     AvailableCountiesResponse,
     AvailableStatesResponse,
@@ -66,6 +65,9 @@ from building_energy_profiles.energy_star_crosswalk import (
     map_energy_star_property_type,
     refine_building_type_for_sqft,
 )
+from building_energy_profiles.mos_export import DEFAULT_COOLING_COLUMNS as MOS_DEFAULT_COOLING_COLUMNS
+from building_energy_profiles.mos_export import DEFAULT_HEATING_COLUMNS as MOS_DEFAULT_HEATING_COLUMNS
+from building_energy_profiles.mos_export import MosExportError, build_thermal_load_mos
 from building_energy_profiles.resstock import ResStockProcessor
 from building_energy_profiles.timeseries import to_period_start
 
@@ -98,17 +100,8 @@ DEFAULT_METRIC_COLUMNS = [
     "out.propane.total.energy_consumption",
     "out.site_energy.total.energy_consumption",
 ]
-DEFAULT_HEATING_COLUMNS = [
-    "out.electricity.heating.energy_consumption",
-    "out.natural_gas.heating.energy_consumption",
-    "out.district_heating.heating.energy_consumption",
-    "out.fuel_oil.heating.energy_consumption",
-    "out.propane.heating.energy_consumption",
-]
-DEFAULT_COOLING_COLUMNS = [
-    "out.electricity.cooling.energy_consumption",
-    "out.district_cooling.cooling.energy_consumption",
-]
+DEFAULT_HEATING_COLUMNS = list(MOS_DEFAULT_HEATING_COLUMNS)
+DEFAULT_COOLING_COLUMNS = list(MOS_DEFAULT_COOLING_COLUMNS)
 
 # Curated, per-product subset of "in.*" metadata columns exposed as population filters (see
 # get_filter_options()) -- BuildStock metadata carries dozens to ~190 "in.*" columns per product, most of

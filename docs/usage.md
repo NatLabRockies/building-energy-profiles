@@ -445,6 +445,32 @@ the download step and call `combine_composite_time_series()` directly with a
 `{(product, building_type): DataFrame}` mapping. If fractions don't sum to exactly 1.0 (e.g. percentages
 that don't sum perfectly due to rounding), fix them with `composite.normalized()`.
 
+## Export Heating/Cooling Loads to Modelica (.mos)
+
+`building_energy_profiles.mos_export` writes a time series (for example a composite from
+`pull_composite_time_series()`, or a sized one from `pull_sized_time_series()`) as a Modelica ASCII table for
+`Modelica.Blocks.Sources.CombiTimeTable`. Columns are `time (s)`, `heating (W)`, `cooling (W)`. Each is the sum of
+the heating or cooling end-use energy columns, converted from energy per interval to average power.
+
+```python
+from pathlib import Path
+
+from building_energy_profiles import build_thermal_load_mos, write_thermal_load_mos
+
+# Defaults: every DEFAULT_HEATING_COLUMNS / DEFAULT_COOLING_COLUMNS entry present in the frame.
+path = write_thermal_load_mos(combined, Path("loads/office_retail.mos"), title="Office over retail, DC")
+
+# Or build the text yourself with explicit columns.
+text = build_thermal_load_mos(
+    combined,
+    heating_columns=["out.natural_gas.heating.energy_consumption"],
+    cooling_columns=["out.electricity.cooling.energy_consumption"],
+)
+```
+
+These are end-use energy consumption values, not simulated zone or coil thermal loads. The file header says
+so. The time series must have a regular interval.
+
 ## Notebook Examples
 
 - [`01_data_sampling_example.ipynb`](../01_data_sampling_example.ipynb) demonstrates basic ComStock sampling.

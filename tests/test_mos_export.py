@@ -1,11 +1,18 @@
-"""Unit tests for the Modelica .mos thermal-load export (api/mos_export.py). All synthetic data -- no
+"""Unit tests for the Modelica .mos thermal-load export (building_energy_profiles.mos_export). All synthetic data -- no
 network calls.
 """
 
 import pandas as pd
 import pytest
 
-from api.mos_export import MosExportError, build_thermal_load_mos
+from building_energy_profiles.mos_export import (
+    DEFAULT_COOLING_COLUMNS,
+    DEFAULT_HEATING_COLUMNS,
+    MosExportError,
+    build_thermal_load_mos,
+    resolve_thermal_load_columns,
+    write_thermal_load_mos,
+)
 
 
 def _make_frame(periods: int = 4, freq: str = "15min") -> pd.DataFrame:
@@ -127,3 +134,45 @@ class TestBuildThermalLoadMos:
 
         assert lines[7] == "double tab1(10,3)"
         assert len(data_rows) == 10
+
+
+class TestResolveThermalLoadColumns:
+    @pytest.mark.unit
+    def test_defaults_keep_only_present_columns(self):
+        heating, cooling = resolve_thermal_load_columns(_make_frame())
+
+        assert heating == ["out.electricity.heating.energy_consumption", "out.natural_gas.heating.energy_consumption"]
+        assert cooling == ["out.electricity.cooling.energy_consumption"]
+        assert set(heating) <= set(DEFAULT_HEATING_COLUMNS)
+        assert set(cooling) <= set(DEFAULT_COOLING_COLUMNS)
+
+    @pytest.mark.unit
+    def test_matches_unit_suffixed_columns(self):
+        frame = _make_frame().rename(
+            columns={"out.electricity.cooling.energy_consumption": "out.electricity.cooling.energy_consumption..kwh"}
+        )
+        _, cooling = resolve_thermal_load_columns(frame)
+
+        assert cooling == ["out.electricity.cooling.energy_consumption..kwh"]
+
+    @pytest.mark.unit
+    def test_explicit_empty_list_disables_that_side(self):
+        heating, cooling = resolve_thermal_load_columns(_make_frame(), cooling_columns=[])
+
+        assert heating
+        assert cooling == []
+
+    @pytest.mark.unit
+    def test_no_matching_columns_raises(self):
+        with pytest.raises(MosExportError, match="None of the requested"):
+            resolve_thermal_load_columns(_make_frame(), heating_columns=["out.nope"], cooling_columns=["out.nada"])
+
+
+class TestWriteThermalLoadMos:
+    @pytest.mark.unit
+    def test_writes_file_matching_build_output(self, tmp_path):
+        frame = _make_frame()
+        path = write_thermal_load_mos(frame, tmp_path / "nested" / "loads.mos")
+
+        heating, cooling = resolve_thermal_load_columns(frame)
+        assert path.read_text() == build_thermal_load_mos(frame, heating_columns=heating, cooling_columns=cooling)
