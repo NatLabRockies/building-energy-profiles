@@ -23,11 +23,32 @@ fuel's heating or cooling energy input for the composite building, converted fro
 average power), not a delivered zone/coil load -- BuildStock's published time series report end-use energy
 consumption, not raw thermal loads, so this is the closest available proxy. That approximation is called
 out explicitly in both the API response and the file's own header comments.
+
+`resolve_thermal_load_columns()` picks the default heating/cooling columns actually present in a frame, and
+`write_thermal_load_mos()` writes the table to disk; both are thin wrappers over `build_thermal_load_mos()`.
 """
 
 from __future__ import annotations
 
+from collections.abc import Sequence
+from pathlib import Path
+
 import pandas as pd
+
+# Heating and cooling end-use energy columns summed into the .mos "heating"/"cooling" load columns when the
+# caller doesn't choose its own. Shared by ComStock and ResStock (bare names; unit suffixes are tolerated by
+# `resolve_thermal_load_columns()`).
+DEFAULT_HEATING_COLUMNS: tuple[str, ...] = (
+    "out.electricity.heating.energy_consumption",
+    "out.natural_gas.heating.energy_consumption",
+    "out.district_heating.heating.energy_consumption",
+    "out.fuel_oil.heating.energy_consumption",
+    "out.propane.heating.energy_consumption",
+)
+DEFAULT_COOLING_COLUMNS: tuple[str, ...] = (
+    "out.electricity.cooling.energy_consumption",
+    "out.district_cooling.cooling.energy_consumption",
+)
 
 
 class MosExportError(ValueError):
@@ -78,7 +99,7 @@ def build_thermal_load_mos(
 
     `extra_comments`, if given, are written as additional "#WARNING: ..."-prefixed lines right after the
     title -- e.g. a data-quality warning that a sqft-mode target square footage falls outside the observed
-    range of the underlying BuildStock sample (see `api.services._sqft_bounds_warning`).
+    range of the underlying BuildStock sample.
 
     Raises `MosExportError` if the data frame is empty, the timestamp interval isn't regular, or any
     requested column is missing.
@@ -125,3 +146,62 @@ def build_thermal_load_mos(
     ]
     lines.extend(f"{t:.1f} {h:.3f} {c:.3f}" for t, h, c in zip(time_seconds.tolist(), heating_w.tolist(), cooling_w.tolist()))
     return "\n".join(lines) + "\n"
+
+
+def _match_column(columns: pd.Index, name: str) -> str | None:
+    """Return `name`, or the first `name..<unit>` column (ResStock time series carry a unit suffix)."""
+    if name in columns:
+        return name
+    return next((column for column in columns if isinstance(column, str) and column.startswith(name + "..")), None)
+
+
+def resolve_thermal_load_columns(
+    data_frame: pd.DataFrame,
+    heating_columns: Sequence[str] | None = None,
+    cooling_columns: Sequence[str] | None = None,
+) -> tuple[list[str], list[str]]:
+    """Return the `(heating, cooling)` columns of `data_frame` to pass to `build_thermal_load_mos()`.
+
+    Each requested name (default: `DEFAULT_HEATING_COLUMNS` / `DEFAULT_COOLING_COLUMNS`) is matched exactly or
+    with a `..<unit>` suffix; names with no match are dropped, since not every building uses every fuel.
+
+    Raises `MosExportError` if neither list matches any column.
+    """
+    requested_heating = DEFAULT_HEATING_COLUMNS if heating_columns is None else tuple(heating_columns)
+    requested_cooling = DEFAULT_COOLING_COLUMNS if cooling_columns is None else tuple(cooling_columns)
+    heating = [column for name in requested_heating if (column := _match_column(data_frame.columns, name))]
+    cooling = [column for name in requested_cooling if (column := _match_column(data_frame.columns, name))]
+    if not heating and not cooling:
+        raise MosExportError("None of the requested heating/cooling columns are present in the time series.")
+    return heating, cooling
+
+
+def write_thermal_load_mos(
+    data_frame: pd.DataFrame,
+    path: Path,
+    heating_columns: Sequence[str] | None = None,
+    cooling_columns: Sequence[str] | None = None,
+    timestamp_column: str = "timestamp",
+    table_name: str = "tab1",
+    title: str = "BuildStock composite thermal loads",
+    extra_comments: list[str] | None = None,
+) -> Path:
+    """Write `build_thermal_load_mos()` output to `path` and return it.
+
+    `heating_columns`/`cooling_columns` go through `resolve_thermal_load_columns()`, so `None` means "every
+    default column present". Parent directories are created as needed.
+    """
+    heating, cooling = resolve_thermal_load_columns(data_frame, heating_columns, cooling_columns)
+    text = build_thermal_load_mos(
+        data_frame,
+        heating_columns=heating,
+        cooling_columns=cooling,
+        timestamp_column=timestamp_column,
+        table_name=table_name,
+        title=title,
+        extra_comments=extra_comments,
+    )
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text)
+    return path

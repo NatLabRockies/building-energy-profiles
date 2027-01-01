@@ -173,7 +173,7 @@ def post_measures_compare(request: MeasuresCompareRequest) -> MeasuresCompareRes
 @app.post("/api/export/mos")
 def post_export_mos(request: MosExportRequest) -> PlainTextResponse:
     """Download the composite's heating/cooling end-use energy as a Modelica ".mos" boundary-condition
-    file (see api/mos_export.py for the exact format and its "thermal load" caveat)."""
+    file (see building_energy_profiles.mos_export for the exact format and its "thermal load" caveat)."""
     mos_text, filename = services.export_mos(request, settings)
     return PlainTextResponse(
         content=mos_text,

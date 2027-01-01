@@ -142,7 +142,8 @@ src/building_energy_profiles/
 |-- resstock.py                  # ResStock implementation and releases
 |-- data_dictionary.py           # packaged building-type/result-variable/upgrade-package dictionary
 |-- energy_star_crosswalk.py     # packaged ENERGY STAR -> BuildStock building-type crosswalk
-`-- composite.py                 # CompositeBuildingType + combine/pull composite time series
+|-- composite.py                 # CompositeBuildingType + combine/pull composite time series
+`-- mos_export.py                # Modelica .mos heating/cooling table export of a time series
 ```
 
 ## ComStockProcessor Class
