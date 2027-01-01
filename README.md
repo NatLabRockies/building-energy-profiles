@@ -206,7 +206,7 @@ release.
 
 ### Methods
 
-#### `process_metadata(save_dir: Path) -> pd.DataFrame`
+#### `process_metadata(save_dir: Path, columns: Sequence[str] | None = None) -> pd.DataFrame`
 Downloads and processes ComStock metadata with filtering based on the class constraints.
 
 - ComStock metadata is published per state/county/upgrade partition (not as a single national file), so this
@@ -219,6 +219,25 @@ Downloads and processes ComStock metadata with filtering based on the class cons
 > **Note:** Because metadata is only partitioned by state and county (not building type), requesting a specific
 > `county_name` does not reduce how many files are downloaded, and `state="All"` downloads every state's and
 > county's partition files, which can be a large number of downloads.
+
+Pass `columns` to load only some metadata columns. Each partition has more than 1,300 columns, so a national
+(`state="All"`) request with every column is about 13 GB of downloads and does not fit in memory on most machines.
+With `columns`, only those columns, plus the ones the county, building type, and square footage filters need, are
+read from S3. They are cached under `raw_metadata/<release>/columns-<hash>/`, separate from full partitions, and
+full partitions that are already cached are reused. The selected metadata CSV gets its own cache file for each
+column selection. When `characteristics` are set, every column is read and the selection is applied afterwards.
+
+```python
+# Site EUI for every ComStock building in the country
+processor = ComStockProcessor(state="All", county_name="All", building_type="All", upgrade="0", base_dir=base_dir)
+eui = processor.process_metadata(
+    save_dir=base_dir,
+    columns=["bldg_id", "weight", "in.comstock_building_type", "out.site_energy.total.energy_consumption_intensity..kwh_per_ft2"],
+)
+```
+
+> **Note:** The 2025 releases publish a building once for each county it represents, so a national request
+> returns many rows per `bldg_id`, each with part of the building's `weight`.
 
 #### `process_building_time_series(data_frame, save_dir: Path) -> tuple`
 Downloads time series data for buildings specified in the input DataFrame using parallel execution.
@@ -286,11 +305,12 @@ e.g. `{"0": "Baseline", "1": "Variable Speed HP RTU, Electric Backup", ...}`. **
 they mean, is different for every release** (release_1, release_2, and release_3 each have a different number of
 packages and, in some cases, different ids for what looks like the same package).
 
-#### `process_metadata_for_upgrades(save_dir: Path, upgrades: list[str] | None = None) -> pd.DataFrame`
+#### `process_metadata_for_upgrades(save_dir: Path, upgrades: list[str] | None = None, columns: Sequence[str] | None = None) -> pd.DataFrame`
 Downloads and combines metadata for multiple upgrades into a single DataFrame (reusing the same per-upgrade
 download/caching as `process_metadata()`). Every row already has an `upgrade` id column and an `in.upgrade_name`
 column, so you can group by `bldg_id` to compare a building's results (energy consumption, savings, etc.) across
-packages. If `upgrades` is omitted, every upgrade available for the release is downloaded and combined.
+packages. If `upgrades` is omitted, every upgrade available for the release is downloaded and combined. `columns` works as in
+`process_metadata()`.
 
 ```python
 # Compare Delaware small offices under the baseline vs. a heat pump RTU package

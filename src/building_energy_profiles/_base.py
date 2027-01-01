@@ -15,8 +15,10 @@ down to the Parquet reader (skipping row groups outside the requested range) rat
 materializing every row into pandas before filtering.
 """
 
+import hashlib
 import json
 from abc import ABC, abstractmethod
+from collections.abc import Sequence
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from functools import lru_cache
@@ -87,6 +89,15 @@ def scope_label(value: str | list[str]) -> str:
     return "+".join(sorted(value))
 
 
+def columns_label(columns: Sequence[str]) -> str:
+    """Build a short, filesystem-safe label for a column selection, for use in cache filenames.
+
+    Column names are long and there can be many, so the label is a hash of the sorted names.
+    """
+    digest = hashlib.sha256("\n".join(sorted(set(columns))).encode()).hexdigest()[:10]
+    return f"columns-{digest}"
+
+
 def sqft_label(min_sqft: float | None, max_sqft: float | None) -> str:
     """Build a filesystem-safe label describing an optional square footage range, for use in cache
     filenames. Returns "All" if neither bound is set.
@@ -118,6 +129,10 @@ class BuildStockProcessor(ABC):
     # `building_energy_models/` -- a gzipped OpenStudio model (".osm.gz") for ComStock, or a zip archive
     # bundling the OSM with its supporting files (".zip") for ResStock.
     model_file_extension: str
+
+    # Set by subclasses as a class attribute: the metadata columns `_filter_metadata()` reads. They are always
+    # loaded when `columns` is passed to `process_metadata()`, then dropped if they weren't requested.
+    filter_columns: tuple[str, ...]
 
     # Set by subclasses in __init__.
     product_name: str
@@ -222,14 +237,30 @@ class BuildStockProcessor(ABC):
         """Return the release-like label to use in local cache paths."""
         return self.release
 
-    def _selected_metadata_path(self, save_dir: Path, upgrade_label: str) -> Path:
-        # Constrained samples get their own cache file (unconstrained names are unchanged, so existing caches
-        # stay valid).
+    def _selected_metadata_path(self, save_dir: Path, upgrade_label: str, columns: Sequence[str] | None = None) -> Path:
+        # Constrained samples and column selections get their own cache file (unconstrained names are
+        # unchanged, so existing caches stay valid).
         characteristics_label = f"{self.characteristics.label()}-" if self.characteristics else ""
+        column_selection_label = f"{columns_label(columns)}-" if columns is not None else ""
         return (
             save_dir / f"{self._cache_release_label()}-{self.state}-{scope_label(self.county_name)}-{self.building_type}-"
-            f"{sqft_label(self.min_sqft, self.max_sqft)}-{characteristics_label}{upgrade_label}-selected_metadata.csv"
+            f"{sqft_label(self.min_sqft, self.max_sqft)}-{characteristics_label}{column_selection_label}{upgrade_label}"
+            "-selected_metadata.csv"
         )
+
+    def _columns_to_read(self, columns: Sequence[str] | None) -> list[str] | None:
+        """Return the metadata columns to read for a `columns` selection, or None to read every column.
+
+        Adds the columns the geography/building type and square footage filters need. Building characteristic
+        constraints can depend on many columns, so every column is read when they are set, and the selection is
+        applied afterwards.
+        """
+        if columns is None or self.characteristics:
+            return None
+        extra = list(self.filter_columns)
+        if self.min_sqft is not None or self.max_sqft is not None:
+            extra.append("in.sqft..ft2")
+        return list(dict.fromkeys([*columns, *extra]))
 
     def _apply_characteristics(self, meta_df: pd.DataFrame, save_dir: Path, upgrade: str) -> pd.DataFrame:
         """Apply `self.characteristics`. Fuel-presence flags are judged on the baseline (upgrade "0") results so
@@ -249,29 +280,38 @@ class BuildStockProcessor(ABC):
         except pd.errors.EmptyDataError:
             return pd.DataFrame()
 
-    def process_metadata(self, save_dir: Path) -> pd.DataFrame:
-        """Download, cache, combine, and filter metadata for the configured upgrade."""
-        return self._download_metadata_for_upgrade(save_dir, self.upgrade)
+    def process_metadata(self, save_dir: Path, columns: Sequence[str] | None = None) -> pd.DataFrame:
+        """Download, cache, combine, and filter metadata for the configured upgrade.
 
-    def process_metadata_for_upgrades(self, save_dir: Path, upgrades: list[str] | None = None) -> pd.DataFrame:
-        """Download and combine metadata for multiple upgrade packages."""
+        Args:
+            save_dir (Path): directory for the downloaded partitions and the selected metadata csv
+            columns (Sequence[str] | None): if set, return only these metadata columns. Only these columns (and the
+                ones the filters need) are downloaded and loaded, which keeps large scopes such as state="All" small
+                enough to fit in memory. Defaults to every column.
+        """
+        return self._download_metadata_for_upgrade(save_dir, self.upgrade, columns)
+
+    def process_metadata_for_upgrades(
+        self, save_dir: Path, upgrades: list[str] | None = None, columns: Sequence[str] | None = None
+    ) -> pd.DataFrame:
+        """Download and combine metadata for multiple upgrade packages. `columns` works as in `process_metadata()`."""
         all_upgrades = list(self.list_upgrades(save_dir))
         selected_upgrades = all_upgrades if upgrades is None else upgrades
         combo_label = "all" if set(selected_upgrades) == set(all_upgrades) else "-".join(sorted(selected_upgrades))
-        output_csv = self._selected_metadata_path(save_dir, f"upgrades_{combo_label}")
+        output_csv = self._selected_metadata_path(save_dir, f"upgrades_{combo_label}", columns)
 
         if output_csv.exists():
             print(f"Metadata csv already exists. Skipping creation. Delete {output_csv} if you want to save again.")
             return self._read_cached_metadata(output_csv)
 
-        frames = [self._download_metadata_for_upgrade(save_dir, upgrade) for upgrade in selected_upgrades]
+        frames = [self._download_metadata_for_upgrade(save_dir, upgrade, columns) for upgrade in selected_upgrades]
         combined_df = pd.concat(frames, ignore_index=True) if frames else pd.DataFrame()
         combined_df.to_csv(output_csv, index=False)
         return combined_df
 
-    def _download_metadata_for_upgrade(self, save_dir: Path, upgrade: str) -> pd.DataFrame:
+    def _download_metadata_for_upgrade(self, save_dir: Path, upgrade: str, columns: Sequence[str] | None = None) -> pd.DataFrame:
         """Download and filter all required metadata partitions for one upgrade."""
-        output_csv = self._selected_metadata_path(save_dir, upgrade)
+        output_csv = self._selected_metadata_path(save_dir, upgrade, columns)
         if output_csv.exists():
             print(f"Metadata csv already exists. Skipping creation. Delete {output_csv} if you want to save again.")
             return self._read_cached_metadata(output_csv)
@@ -280,17 +320,27 @@ class BuildStockProcessor(ABC):
         raw_dir = save_dir / "raw_metadata" / self._cache_release_label()
         raw_dir.mkdir(parents=True, exist_ok=True)
 
+        # With a column selection, partitions are downloaded with only those columns into their own folder, so the
+        # full-column partition cache in raw_dir never holds partial files. Full partitions already in raw_dir are
+        # reused either way.
+        read_columns = self._columns_to_read(columns)
+        partial_dir = raw_dir / columns_label(read_columns) if read_columns is not None else raw_dir
+        partial_dir.mkdir(parents=True, exist_ok=True)
+
         filesystem = _s3_filesystem()
 
         def download_partition(partition: MetadataPartition) -> Path | None:
-            save_path = raw_dir / self._metadata_partition_cache_name(partition, upgrade)
+            cache_name = self._metadata_partition_cache_name(partition, upgrade)
+            if (raw_dir / cache_name).exists():
+                return raw_dir / cache_name
+            save_path = partial_dir / cache_name
             if not save_path.exists():
                 s3_path = self._s3_path_from_url(self._metadata_partition_url(partition, upgrade))
                 try:
                     # Read directly via PyArrow's S3 filesystem (parallel range reads, automatic
                     # retries) rather than a single-shot `requests.get`, then write the resulting table
                     # back out as our local partition cache file.
-                    table = pq.read_table(s3_path, filesystem=filesystem)
+                    table = pq.read_table(s3_path, filesystem=filesystem, columns=read_columns)
                     pq.write_table(table, save_path)
                 except OSError:
                     tqdm.write(f"Failed to download metadata partition: {s3_path}")
@@ -315,9 +365,11 @@ class BuildStockProcessor(ABC):
             # Parquet reader -- skipping whole row groups outside the requested range where Parquet's own
             # statistics allow it -- rather than always materializing every row into pandas first.
             dataset = ds.dataset([str(path) for path in partition_files], format="parquet")
-            meta_df = dataset.to_table(filter=self._sqft_filter_expression()).to_pandas()
+            meta_df = dataset.to_table(columns=read_columns, filter=self._sqft_filter_expression()).to_pandas()
             meta_df = self._filter_metadata(meta_df)
             meta_df = self._apply_characteristics(meta_df, save_dir, upgrade).reset_index(drop=True)
+            if columns is not None:
+                meta_df = meta_df[list(dict.fromkeys(columns))]
 
         meta_df.to_csv(output_csv, index=False)
         return meta_df
